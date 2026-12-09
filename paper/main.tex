@@ -1,0 +1,97 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\title{Egocentric Depth-Guided Centroidal QP-MPC with Residual Reinforcement Learning for Unknown Terrain Locomotion}
+
+\author{
+\IEEEauthorblockN{Shubham Pandit}
+\IEEEauthorblockA{Independent Research Portfolio --- AI \& Embodied Robotics}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Analytical Model Predictive Control (MPC) achieves reliable legged locomotion on known nominal terrain, but slows down or fails when confronted with unseen step obstacles, low-friction surfaces, and unmodeled payload shifts. Conversely, model-free Reinforcement Learning (RL) adapts to visual and dynamic variations but suffers from severe early-sample inefficiency. We present a hybrid visuomotor control framework uniting a 100~Hz analytical Centroidal Quadratic-Program MPC (\texttt{OSQP}) with a Residual PPO policy conditioned on proprioception and egocentric $48\times 64$ forward depth imagery. Operating at $2.8$--$4.6$~ms per control step ($>215$~Hz), the residual policy predicts bounded joint torque corrections $\Delta\tau \in [-10, 10]$~N$\cdot$m around nominal MPC forces. Across 204,800-step training runs on Tesla P100 and 15-episode cross-regime evaluations (\texttt{Flat}, \texttt{Rough Terrain}, and \texttt{Hard OOD} with ice $\mu\in[0.20,0.55]$ and $+1$--$3$~kg payloads), hybrid residual controllers achieve \textbf{100\% survival} across all regimes (vs.\ 86.7\% for \texttt{Pure MPC} on Hard OOD and 80\% for \texttt{Pure PPO}), improving traversal distance by up to \textbf{2.2$\times$} over \texttt{Pure MPC} and \textbf{5.8$\times$} over \texttt{Pure PPO}.
+\end{abstract}
+
+\section{Introduction}
+Bridging model-based optimal control and deep perceptual policies is a central challenge in agile legged robotics. Model-based centroidal controllers optimize physically consistent ground reaction forces (GRFs) subject to friction cones, yet remain blind to upcoming terrain geometry and unmodeled contact shifts. End-to-end RL discovers terrain-adaptive behaviors directly from sensors, but requires orders of magnitude more interaction steps to learn stable trotting from scratch.
+
+\section{Method}
+
+\subsection{Analytical Centroidal QP-MPC}
+At 100~Hz ($\Delta t = 0.01$~s), a diagonal trotting scheduler assigns stance and swing phases across all four legs of an 8-DOF sagittal quadruped in MuJoCo. For stance legs, we solve a strictly convex Quadratic Program for sagittal GRFs $f_i = [F_{x,i}, F_{z,i}]^\top$:
+\begin{equation}
+\begin{aligned}
+\min_{f} &\; \frac{1}{2}\left\| A_c(q)\,f - b_{\text{des}} \right\|_W^2 + \frac{1}{2}\|f\|_R^2 \\
+\text{s.t.} &\; |F_{x,i}| \le \mu_{\text{nom}} F_{z,i},\quad F_{z,i} \in [F_{\min}, F_{\max}],
+\end{aligned}
+\end{equation}
+where $b_{\text{des}} = [F_x^{\text{des}}, F_z^{\text{des}}, M_y^{\text{des}}]^\top$ tracks desired forward velocity $v_x^{\text{des}} = 0.75$~m/s, body height $z_{\text{des}} = 0.31$~m, and zero pitch. Stance torques are mapped via analytical leg Jacobians $\tau_{\text{stance},i} = -J_i(q_i)^\top f_i$, while swing legs track cycloid Raibert foot trajectories.
+
+\subsection{Egocentric Depth-Guided Residual PPO}
+A 3-layer convolutional encoder maps the robot's forward depth image $I_{\text{depth}} \in [0,1]^{1\times 48\times 64}$ to a 64-D visual embedding concatenated with 27-D proprioception (base height/velocities/pitch, joint states, contact flags, and sinusoidal gait phase). A clipped PPO actor-critic outputs residual torques added to the nominal MPC:
+\begin{equation}
+\tau_t = \mathrm{clip}\!\left(\tau_{\text{MPC}}(x_t) + \tau_{\text{res}}\,\pi_\theta(I_{\text{depth},t}, x_t),\; -28,\; 28\right).
+\end{equation}
+
+\section{Experiments \& Cross-Regime Benchmark}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/mpc_terrain_preview.png}
+\caption{Sagittal quadruped (\emph{top}) approaching raised step-blocks alongside egocentric $48\times 64$ forward depth maps (\emph{bottom}).}
+\label{fig:quad_depth}
+\end{figure}
+
+We train \texttt{Pure PPO}, \texttt{Blind Hybrid}, and \texttt{Vision Hybrid} for 100 PPO updates (204,800 steps each) on procedural \texttt{Rough Terrain} on a Tesla P100 GPU, and evaluate all four controllers (15 episodes/regime) across \texttt{Flat}, \texttt{Rough Terrain}, and \texttt{Hard OOD} (taller blocks, $\mu\in[0.20,0.55]$, $+1$--$3$~kg unknown trunk payload).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/loco_ablation_summary.png}
+\caption{Procedural terrain learning curves (204.8k steps) and cross-regime traversal benchmark across \texttt{Flat}, \texttt{Rough Terrain}, and \texttt{Hard OOD}.}
+\label{fig:loco_ablation}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\caption{Cross-Regime Locomotion Benchmark (15 eps/regime, 204.8k-step PPO)}
+\label{tab:loco_results}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{llcccc}
+\toprule
+Controller & Regime & Dist (m) & Surv. & $v_x$ RMSE & CoT \\
+\midrule
+Pure MPC      & Flat      & 1.48 & 100\% & 0.340 & \textbf{0.81} \\
+Pure PPO      & Flat      & 0.54 & 100\% & 0.668 & 3.12 \\
+Blind Hybrid  & Flat      & 2.91 & 100\% & \textbf{0.204} & 1.47 \\
+Vision Hybrid & Flat      & \textbf{3.15} & 100\% & 0.261 & 1.24 \\
+\midrule
+Pure MPC      & Terrain   & 1.13 & 100\% & 0.453 & \textbf{1.06} \\
+Pure PPO      & Terrain   & 0.59 & 80\%  & 0.654 & 2.62 \\
+Blind Hybrid  & Terrain   & \textbf{2.49} & 100\% & \textbf{0.232} & 1.51 \\
+Vision Hybrid & Terrain   & 1.59 & 100\% & 0.490 & 1.98 \\
+\midrule
+Pure MPC      & Hard OOD  & 1.08 & 86.7\% & \textbf{0.458} & \textbf{0.85} \\
+Pure PPO      & Hard OOD  & 0.46 & 80\%   & 0.644 & 3.70 \\
+Blind Hybrid  & Hard OOD  & \textbf{1.46} & \textbf{100\%} & 0.472 & 2.08 \\
+Vision Hybrid & Hard OOD  & 1.34 & \textbf{100\%} & 0.492 & 2.33 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\section{Discussion}
+Our empirical comparison (Table~\ref{tab:loco_results}) yields three clear findings:
+\begin{enumerate}
+    \item \textbf{Sample Efficiency of Hybrid Control:} Anchoring RL to analytical QP-MPC achieves $1.19$--$1.27$~m traversal on update~1, reaching $2.91$--$3.15$~m on flat ground and $100\%$ survival on Hard OOD, whereas \texttt{Pure PPO} attains only $0.46$--$0.59$~m ($80\%$ survival, $\mathrm{CoT}=2.62$--$3.70$) within the same 204.8k-step budget.
+    \item \textbf{Real-Time Control Budget:} Total inference + OSQP solve time remains $2.85$--$4.57$~ms/step ($>215$~Hz) even with CNN depth processing.
+    \item \textbf{Visual Representation Bottleneck Under RL:} While \texttt{Vision Hybrid} reached the highest flat speed ($3.15$~m) and continued climbing at update~100 ($2.13$~m), the 27-D \texttt{Blind Hybrid} MLP converged faster on rough terrain ($2.49$~m vs.\ $1.59$~m) at 204.8k steps, motivating auxiliary depth-reconstruction losses or asymmetric teacher-student distillation for faster visual policy-gradient convergence.
+\end{enumerate}
+
+\end{document}
