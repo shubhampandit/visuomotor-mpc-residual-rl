@@ -20,7 +20,7 @@ Analytical Model Predictive Control (MPC) achieves reliable legged locomotion on
 \end{abstract}
 
 \section{Introduction}
-Bridging model-based optimal control and deep perceptual policies is a central challenge in agile legged robotics. Model-based centroidal controllers optimize physically consistent ground reaction forces (GRFs) subject to friction cones, yet remain blind to upcoming terrain geometry and unmodeled contact shifts. End-to-end RL discovers terrain-adaptive behaviors directly from sensors, but requires orders of magnitude more interaction steps to learn stable trotting from scratch.
+Bridging model-based optimal control and deep perceptual policies is a central challenge in agile legged robotics. Model-based centroidal controllers~\cite{dicarlo2018convex} optimize physically consistent ground reaction forces (GRFs) subject to friction cones, yet remain blind to upcoming terrain geometry and unmodeled contact shifts. End-to-end RL~\cite{miki2022wild} discovers terrain-adaptive behaviors directly from sensors, but requires orders of magnitude more interaction steps to learn stable trotting from scratch. Combining analytical controllers with learned residual policies~\cite{johannink2019residual} preserves nominal physical structure while enabling adaptive perception-driven compensation.
 
 \section{Method}
 
@@ -93,5 +93,16 @@ Our empirical comparison (Table~\ref{tab:loco_results}) yields three clear findi
     \item \textbf{Real-Time Control Budget:} Total inference + OSQP solve time remains $2.85$--$4.57$~ms/step ($>215$~Hz) even with CNN depth processing.
     \item \textbf{Visual Representation Bottleneck Under RL:} While \texttt{Vision Hybrid} reached the highest flat speed ($3.15$~m) and continued climbing at update~100 ($2.13$~m), the 27-D \texttt{Blind Hybrid} MLP converged faster on rough terrain ($2.49$~m vs.\ $1.59$~m) at 204.8k steps, motivating auxiliary depth-reconstruction losses or asymmetric teacher-student distillation for faster visual policy-gradient convergence.
 \end{enumerate}
+
+\section{Conclusion \& Future Work}
+This work demonstrates that anchoring Residual PPO to a 100~Hz analytical Centroidal QP-MPC substantially improves sample efficiency, traversal speed, and out-of-distribution survival on unknown terrain within a strict real-time compute budget ($2.85$--$4.57$~ms/step). Across 45 evaluation rollouts per trained controller, hybrid residual control maintained 100\% survival across \texttt{Flat}, procedural \texttt{Rough Terrain}, and \texttt{Hard OOD} regimes (ice $\mu \in [0.20, 0.55]$ and $+1$--$3$~kg unmodeled payloads), whereas \texttt{Pure MPC} fell on 13.3\% of Hard OOD trials and \texttt{Pure PPO} failed to surpass 0.59~m within 204.8k interaction steps.
+
+Future work will focus on three extensions: (1) adding an asymmetric teacher-student distillation pipeline or auxiliary depth-reconstruction loss so the convolutional encoder converges as rapidly as privileged proprioceptive baselines~\cite{miki2022wild}; (2) extending the planar 8-DOF sagittal QP-MPC to full 3D 12-DOF quadrupedal balance with yaw and roll stabilization; and (3) validating sim-to-real torque transfer under actuator bandwidth limits and noisy real depth sensors.
+
+\begin{thebibliography}{9}
+\bibitem{dicarlo2018convex} J. Di Carlo, P. M. Wensing, B. Katz, G. Bledt, and S. Kim, ``Dynamic Locomotion in the MIT Cheetah 3 Through Convex Model-Predictive Control,'' \emph{IEEE/RSJ IROS}, 2018.
+\bibitem{johannink2019residual} T. Johannink et al., ``Residual Reinforcement Learning for Robot Control,'' \emph{IEEE ICRA}, 2019.
+\bibitem{miki2022wild} T. Miki, J. Lee, J. Hwangbo, L. Wellhausen, V. Koltun, and M. Hutter, ``Learning robust perceptive locomotion for quadrupedal robots in the wild,'' \emph{Science Robotics}, vol. 7, no. 62, 2022.
+\end{thebibliography}
 
 \end{document}
